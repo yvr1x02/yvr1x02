@@ -1,6 +1,6 @@
 name: Profile images
 
-# Every hour: the studio for the time of day in Rome, and the contributions calendar.
+# Every hour: the studio for the time of day, weather and season in Rome, and the contributions calendar.
 # The images go to the `output` branch, which the README links to, so main keeps a clean history.
 on:
   schedule:
@@ -36,8 +36,8 @@ jobs:
         run: |
           cd dist
           git init -q -b output
-          git config user.name "yvr1x02"
-          git config user.email "128586274+yvr1x02@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .
           git commit -q -m "Update profile images"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" output
