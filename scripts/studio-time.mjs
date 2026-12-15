@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { christmas, isChristmas } from './christmas.mjs'
+import { details, glitch, shootingStar } from './details.mjs'
 import { romeWeather } from './weather.mjs'
 
 const { values: flags, positionals: [out] } = parseArgs({
@@ -110,12 +111,20 @@ export function studioFor(master, { phase, weather, festive }) {
     s = s.replace('An isometric studio at night', phase === 'day' ? 'An isometric studio by day' : 'An isometric studio at dusk')
   }
 
-  if (festive) {
-    const { css, svg } = christmas()
-    s = replaceOnce(s, '@media (prefers-reduced-motion', `${css}\n@media (prefers-reduced-motion`)
-    const VIGNETTE = '<rect x="-1000" y="-1000" width="3440" height="2900" fill="url(&quot;#room-vignette&quot;)">'
-    s = replaceOnce(s, VIGNETTE, svg + VIGNETTE)
+  // Drawn on top of the room, under its vignette.
+  const extras = [details({ phase, weather }), ...(festive ? [christmas()] : [])]
+  const REDUCED = '@media (prefers-reduced-motion'
+  s = replaceOnce(s, REDUCED, `${extras.map((e) => e.css).join('\n')}\n${REDUCED}`)
+  const VIGNETTE = '<rect x="-1000" y="-1000" width="3440" height="2900" fill="url(&quot;#room-vignette&quot;)">'
+  s = replaceOnce(s, VIGNETTE, extras.map((e) => e.svg).join('') + VIGNETTE)
+  if (extras[0].star) {
+    const SKY = '<g clip-path="url(#room-clip-glass)"><path d="M1086 185'
+    s = replaceOnce(s, SKY, SKY.replace('<path', `${shootingStar}<path`))
   }
+  const HANDLE = s.match(/<text x="-540"[^>]*>yvr1x02<\/text>/)?.[0]
+  if (!HANDLE) throw new Error('studio.svg changed: missing the handle')
+  s = s.replace(HANDLE, glitch(HANDLE))
+
   return p ? tone(s, p.tone) : s
 }
 
