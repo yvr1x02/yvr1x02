@@ -70,7 +70,7 @@ export function draw({ total, weeks }) {
     `@keyframes ride{from{transform:translateX(${startX}px)}to{transform:translateX(${endX}px)}}`,
     `@keyframes frames{to{transform:translateX(-${run.frameWidth * run.frames}px)}}`,
     // A week lights up when Yuyu reaches it and fades just before he comes back.
-    '@keyframes lit{0%{opacity:.16}3%{opacity:1}84%{opacity:1}93%,100%{opacity:.16}}',
+    '@keyframes lit{0%{opacity:.5}3%{opacity:1}84%{opacity:1}93%,100%{opacity:.5}}',
     `.yuyu{animation:ride ${LOOP}s linear infinite}`,
     `.frames{animation:frames ${LOOP}s steps(${run.frames}) infinite}`,
     '.head{animation:show .6s .2s backwards}',

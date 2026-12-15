@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/studio.svg" width="100%" alt="yvr1x02: web apps, applications, games and 3D, typed beside an isometric studio that follows the time of day in Rome: a desk, a lamp and a monitor, a skateboard on the wall, a window.">
+  <img src="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/studio.svg" width="100%" alt="yvr1x02: web apps, applications, games and 3D, typed beside an isometric studio that follows the time of day and the weather in Rome: a desk, a lamp and a monitor, a skateboard on the wall, a window.">
 </p>
 
 I build websites and web apps with React and TypeScript, and interactive 3D for the web.
