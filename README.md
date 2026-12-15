@@ -8,9 +8,10 @@ I build websites and web apps with React and TypeScript, and interactive 3D for 
 
 <p align="center">
   <a href="https://github.com/yvr1x02/anime-tracker"><img src="assets/project-anime-tracker.svg" width="49%" alt="Anime Tracker: an unofficial AniList companion. Next.js, TypeScript, GraphQL. Live."></a>
-  <a href="https://github.com/yvr1x02/NockDock"><img src="assets/project-nockdock.svg" width="49%" alt="Nockdock: a touch dashboard for the screen under your monitors. Electron, React, TypeScript."></a>
+  <a href="https://github.com/yvr1x02/NockDock"><img src="assets/project-nockdock.svg" width="49%" alt="Nockdock: a touch dashboard for the screen under your monitors. Electron, React, TypeScript. Download."></a>
+  <a href="https://github.com/yvr1x02/YuSure"><img src="assets/project-yusure.svg" width="99%" alt="YuSure: a website health check in plain words: security, speed, SEO, accessibility. Next.js, TypeScript, PostgreSQL. Live."></a>
 </p>
-<p align="center"><a href="https://anime-tracker-three.vercel.app">Try Anime Tracker live</a></p>
+<p align="center"><a href="https://anime-tracker-three.vercel.app">Try Anime Tracker live</a> · <a href="https://yusure.vercel.app">Check a site with YuSure</a></p>
 
 ### Stack
 
