@@ -1,35 +1,61 @@
 {
-  "frameWidth": 72,
-  "frameHeight": 104,
+  "frameWidth": 128,
+  "frameHeight": 112,
+  "boardCenterX": 74,
+  "groundY": 106,
   "animations": {
     "ride": {
-      "start": 0,
-      "count": 8,
-      "fps": 10,
+      "row": 0,
+      "count": 24,
+      "fps": 20,
       "loop": true
     },
     "push": {
-      "start": 8,
-      "count": 10,
-      "fps": 10,
+      "row": 1,
+      "count": 22,
+      "fps": 20,
       "loop": false
     },
     "ollie": {
-      "start": 18,
-      "count": 11,
-      "fps": 12,
+      "row": 2,
+      "count": 30,
+      "fps": 20,
       "loop": false
     },
     "kickflip": {
-      "start": 29,
-      "count": 12,
-      "fps": 12,
+      "row": 3,
+      "count": 31,
+      "fps": 20,
       "loop": false
     },
-    "shoveit": {
-      "start": 41,
-      "count": 13,
-      "fps": 12,
+    "treflip": {
+      "row": 4,
+      "count": 32,
+      "fps": 20,
+      "loop": false
+    },
+    "manual": {
+      "row": 5,
+      "count": 30,
+      "fps": 20,
+      "loop": false
+    },
+    "grind": {
+      "row": 6,
+      "count": 64,
+      "fps": 20,
+      "loop": false
+    },
+    "fiveo": {
+      "row": 7,
+      "count": 64,
+      "fps": 20,
+      "loop": false
+    },
+    "cheer": {
+      "row": 8,
+      "count": 26,
+      "fps": 20,
       "loop": false
     }
   }

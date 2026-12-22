@@ -50,29 +50,49 @@ export function draw({ total, weeks }) {
   const PAD = 28, TOP = 92
   const gridW = weeks.length * STEP - GAP
   const W = gridW + PAD * 2
-  const groundY = TOP + 7 * STEP + 118
+  const groundY = TOP + 7 * STEP + 126
   const H = groundY + PAD
   const COLORS = ['#18181E', '#5A1820', '#8E1E2A', '#D62839', '#FF6B76']
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-  // Yuyu skates in from the left, pushes, does an ollie, a kickflip and a shove-it, and leaves
-  // on the right as the next loop brings him back in. The strip is pre-built: one frame per tick.
+  // Yuyu skates in from the left, does a line and leaves on the right; every lap has other tricks
+  // but the same pace. The sheet is pre-built, one frame per tick, laid out as a grid.
   const run = JSON.parse(readFileSync(new URL('../assets/yuyu-skate-run.json', import.meta.url), 'utf8'))
   const SCALE = 1.4
   const FW = run.frameWidth * SCALE, FH = run.frameHeight * SCALE
-  const LOOP = run.frames / run.fps
-  const startX = -FW, endX = W
-  // When the board's centre passes a point x.
-  const at = (x) => ((x - run.boardCenterX * SCALE - startX) / (endX - startX)) * LOOP
+  const ROWS = Math.ceil(run.frames / run.columns)
+  const LOOP = run.frames / run.laps / run.fps
+  const startX = -FW
+  const { distance } = run
+  const pathAt = (frame) => startX + distance[frame] * SCALE
+  // When the board's centre passes a point x: he speeds up at every push, so look it up.
+  const at = (x) => {
+    const d = (x - startX) / SCALE - run.boardCenterX
+    const i = Math.max(1, distance.findIndex((v) => v >= d))
+    return (i - 1 + (d - distance[i - 1]) / (distance[i] - distance[i - 1])) / run.fps
+  }
+  const last = distance.length - 1
+  const ride = Array.from({ length: last / 5 + 1 }, (_, i) => i * 5)
+    .map((f) => `${+((f / last) * 100).toFixed(2)}%{transform:translateX(${pathAt(f).toFixed(1)}px)}`).join('')
+
+  // The rail he grinds, in the sprite's own pixels so that it matches.
+  const [railX, railW] = [startX + run.rail[0] * SCALE, (run.rail[1] - run.rail[0]) * SCALE]
+  const railY = groundY - run.railHeight * SCALE
+  const bar = (x, y, w, h, fill) => `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}"/>`
+  const legs = [8, railW / 2, railW - 11]
+  const rail = legs.map((x) => bar(railX + x, railY, 3, groundY - railY, '#5C5E6C') + bar(railX + x - 4, groundY - 2, 11, 2, '#5C5E6C')).join('')
+    + bar(railX, railY, railW, 1.4, '#CED0DA') + bar(railX, railY + 1.4, railW, 2.8, '#D62839')
 
   const css = [
     '@keyframes show{from{opacity:0}}',
-    `@keyframes ride{from{transform:translateX(${startX}px)}to{transform:translateX(${endX}px)}}`,
-    `@keyframes frames{to{transform:translateX(-${run.frameWidth * run.frames}px)}}`,
+    `@keyframes ride{${ride}}`,
+    `@keyframes cols{to{transform:translateX(-${run.frameWidth * run.columns}px)}}`,
+    `@keyframes rows{to{transform:translateY(-${run.frameHeight * ROWS}px)}}`,
     // A week lights up when Yuyu reaches it and fades just before he comes back.
     '@keyframes lit{0%{opacity:.5}3%{opacity:1}84%{opacity:1}93%,100%{opacity:.5}}',
     `.yuyu{animation:ride ${LOOP}s linear infinite}`,
-    `.frames{animation:frames ${LOOP}s steps(${run.frames}) infinite}`,
+    `.cols{animation:cols ${run.columns / run.fps}s steps(${run.columns}) infinite}`,
+    `.rows{animation:rows ${(ROWS * run.columns) / run.fps}s steps(${ROWS}) infinite}`,
     '.head{animation:show .6s .2s backwards}',
     '@media (prefers-reduced-motion:reduce){*{animation:none!important}.yuyu{transform:translateX(' + (W - PAD - FW) + 'px)}}',
   ]
@@ -115,7 +135,8 @@ ${css.join('\n')}
 <g font-family="${mono}" font-size="13" fill="#71717A">${months.join('')}</g>
 ${cells.join('\n')}
 <path d="M${PAD} ${groundY} H${W - PAD}" stroke="#27272A" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>
-<g class="yuyu"><svg x="0" y="${groundY - (run.groundY + 1) * SCALE}" width="${FW}" height="${FH}" viewBox="0 0 ${run.frameWidth} ${run.frameHeight}" overflow="hidden"><image class="frames" href="data:image/png;base64,${sheet}" width="${run.frameWidth * run.frames}" height="${run.frameHeight}" style="image-rendering:pixelated"/></svg></g>
+${rail}
+<g class="yuyu"><svg x="0" y="${groundY - (run.groundY + 1) * SCALE}" width="${FW}" height="${FH}" viewBox="0 0 ${run.frameWidth} ${run.frameHeight}" overflow="hidden"><g class="rows"><image class="cols" href="data:image/png;base64,${sheet}" width="${run.frameWidth * run.columns}" height="${run.frameHeight * ROWS}" style="image-rendering:pixelated"/></g></svg></g>
 </svg>
 `
 }
