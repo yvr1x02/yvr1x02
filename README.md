@@ -11,7 +11,7 @@ I build websites and web apps with React and TypeScript, and interactive 3D for 
   <a href="https://github.com/yvr1x02/NockDock"><img src="assets/project-nockdock.svg" width="49%" alt="Nockdock: a touch dashboard for the screen under your monitors. Electron, React, TypeScript. Download."></a>
   <a href="https://github.com/yvr1x02/YuSure"><img src="assets/project-yusure.svg" width="99%" alt="YuSure: a website health check in plain words: security, speed, SEO, accessibility, and the outside services a page calls, drawn as guests in a pixel art house. Next.js, TypeScript, PostgreSQL. Live."></a>
 </p>
-<p align="center"><a href="https://anime-tracker-three.vercel.app">Try YuSeen live</a> · <a href="https://yusure.vercel.app">Check a site with YuSure</a></p>
+<p align="center"><a href="https://yuseen.vercel.app">Try YuSeen live</a> · <a href="https://yusure.vercel.app">Check a site with YuSure</a></p>
 
 ### Stack
 
