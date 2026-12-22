@@ -132,9 +132,8 @@ def cut_torso():
     a[38:51, :20] = 0; a[38:51, 31:] = 0         # both arms go: they get joints
     for y in range(38, 51):
         a[y, 17:21] = SLEEVE_FAR[1] if y < 48 else SLEEVE_FAR[2]
-        a[y, 16] = O; a[y, 31] = O
-        a[y, 17] = SLEEVE[0] if y < 47 else SLEEVE_FAR[1]
-    a[50, 16:32] = O
+        a[y, 16:18] = 0; a[y, 17] = O; a[y, 31] = O
+    a[50, 17:32] = O
     return Upright(a, (24, 50))
 
 
@@ -162,12 +161,16 @@ def limb(points, r, tone, taper=0.0):
     return outlined(out)
 
 
+STRETCH = [1.0]          # how far any leg was pulled past its length
+
+
 def bend(a, b, l1, l2, direction):
     """Two-bone IK: the joint between a and b, stretching a little past full reach."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     d = max(1e-3, math.hypot(dx, dy))
     if d > (l1 + l2) * 0.995:
         k = d / ((l1 + l2) * 0.995)
+        STRETCH.append(k)
         l1, l2 = l1 * k, l2 * k
     d = max(d, abs(l1 - l2) + 0.01)
     c = max(-1, min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))
@@ -175,19 +178,18 @@ def bend(a, b, l1, l2, direction):
     return a[0] + math.cos(t) * l1, a[1] + math.sin(t) * l1
 
 
-SHOE = ["..kkk....",
-        ".kddwk...",
-        "kddddwkk.",
-        "kdddddwwk",
-        "kssssssSk",
-        ".kkkkkkk."]
+SHOE = [".kkk....",
+        "kddwk...",
+        "kdddwwk.",
+        "kssssSSk",
+        ".kkkkkk."]
 SHOE_KEY = {"k": O, "d": (62, 64, 80, 255), "w": (232, 236, 246, 255), "s": (246, 248, 252, 255), "S": (176, 184, 204, 255)}
-shoe_art = np.zeros((8, 11, 4), np.uint8)
+shoe_art = np.zeros((7, 10, 4), np.uint8)
 for _y, _r in enumerate(SHOE):
     for _x, _c in enumerate(_r):
         if _c != ".":
             shoe_art[_y + 1, _x + 1] = SHOE_KEY[_c]
-FOOT_R, FOOT_L = Part(shoe_art, (4.5, 6.5)), Part(shoe_art[:, ::-1].copy(), (6.5, 6.5))
+FOOT_R = Part(shoe_art, (4.5, 5.5))
 
 
 # --- the board, ray-cast from boxes so that it can flip and spin ----------------------
@@ -200,10 +202,10 @@ def rot(yaw, pitch, roll):
 
 
 # (centre, half size, pitch of the box, kind); y is up, z goes away from us
-BOXES = [((0, 0, 0), (13, 1.5, 4), 0, "deck"), ((15, .8, 0), (3, 1.5, 3.6), 24, "deck"), ((-15, .8, 0), (3, 1.5, 3.6), -24, "deck")]
-for _x in (-10, 10):
+BOXES = [((0, 0, 0), (11.5, 1.5, 4), 0, "deck"), ((13.5, .8, 0), (3, 1.5, 3.6), 24, "deck"), ((-13.5, .8, 0), (3, 1.5, 3.6), -24, "deck")]
+for _x in (-9, 9):
     BOXES += [((_x, -2.4, 0), (1.2, 1.4, 3), 0, "truck")]
-    BOXES += [((_x, -4.7, z), (2.1, 1.6, 1.1), 0, "wheel") for z in (-3.4, 3.4)]
+    BOXES += [((_x, -4.7, z), (1.7, 1.6, 1.1), 0, "wheel") for z in (-3.4, 3.4)]
 YI = ["W.W.WWW", "W.W..W.", ".W...W.", ".W...W.", ".W..WWW"]
 
 
@@ -226,7 +228,7 @@ def board(x, row, pitch=0, roll=0, yaw=0, phase=0):
             continue
         if kind == "wheel":      # round them off
             e = o + t0[..., None] * d
-            hit &= ~((np.abs(e[..., 0]) > 1.3) & (np.abs(e[..., 1]) > 1.1) & (axis == 2))
+            hit &= ~((np.abs(e[..., 0]) > 1.2) & (np.abs(e[..., 1]) > 1.1) & (axis == 2))
         q = o + t0[..., None] * d
         for Y, X in zip(*np.nonzero(hit)):
             lx, ly, lz = q[Y, X]
@@ -234,7 +236,7 @@ def board(x, row, pitch=0, roll=0, yaw=0, phase=0):
             if kind == "deck":
                 if ax == 1 and ly > 0:
                     col = GRIP_L if (int(lx * 3 + 90) * 7 + int(lz * 5 + 40) * 13) % 9 == 0 else GRIP
-                    if tilt == 0 and 8 < abs(lx) < 12 and int(abs(lz)) == 1 and int(abs(lx)) % 2:
+                    if tilt == 0 and 7 < abs(lx) < 11 and int(abs(lz)) == 1 and int(abs(lx)) % 2:
                         col = BOLT
                 elif ax == 1:
                     col = RED if abs(lz) < 3 else RED_D
@@ -258,6 +260,12 @@ def board(x, row, pitch=0, roll=0, yaw=0, phase=0):
         depth[hit] = t0[hit]
     return outlined(out)
 
+
+# --- proportions, measured on the original sprite: the same in every pose --------------------
+LEG = (5.7, 5.7)         # thigh, shin
+ARM = (4.7, 3.3, 3.4)    # upper arm, forearm, hand: at rest the fingers reach just below the hem
+SHOULDER = (5, 11)       # from the hips
+STANCE = 6               # each foot from the board's centre
 
 # --- poses ------------------------------------------------------------------------------
 # Heights grow upwards. The feet follow a line of their own (fl, fa), so the board can leave them.
@@ -311,12 +319,12 @@ def spin(poses, start, end, roll=0, yaw=0):
     return poses
 
 
-CROUCH = dict(hy=8, hx=-1, lean=4, hdy=-1, ua=-34, ea=-12, ub=10, eb=30)
-POP = dict(ba=24, fa=17, hy=13, hx=-1, lean=0, ua=-46, ea=-66, ub=48, eb=80)
-LEVEL = dict(ba=8, fa=8, hy=9, hx=0, lean=3, ua=-62, ea=-80, ub=56, eb=84)
-FLOAT = dict(ba=-2, fa=-2, hy=9, hx=0, lean=3, ua=-58, ea=-70, ub=54, eb=78)
+CROUCH = dict(hy=9, hx=-1, lean=4, hdy=-1, ua=-34, ea=-12, ub=10, eb=30)
+POP = dict(ba=22, fa=15, hy=11.5, hx=-1, lean=0, ua=-46, ea=-66, ub=48, eb=80)
+LEVEL = dict(ba=8, fa=8, hy=10, hx=0, lean=3, ua=-62, ea=-80, ub=56, eb=84)
+FLOAT = dict(ba=-2, fa=-2, hy=10, hx=0, lean=3, ua=-58, ea=-70, ub=54, eb=78)
 REACH = dict(hy=12, lean=1, ua=-52, ea=-60, ub=50, eb=70)
-STOMP = dict(hy=8, lean=4, hdy=-1, ua=-44, ea=-26, ub=40, eb=52)
+STOMP = dict(hy=9, lean=4, hdy=-1, ua=-44, ea=-26, ub=40, eb=52)
 REBOUND = dict(hy=12, lean=1, ua=-26, ea=-18, ub=26, eb=44)
 
 
@@ -333,14 +341,14 @@ def ride(n=24):
 
 def push():
     # Weight over the front foot; the back one plants beside the board, sweeps back and swings home.
-    F = dict(hx=4, ffx=-2)
+    F = dict(hx=3, ffx=-2)
     return keys(22, (0, None),
-                (3, dict(F, hy=12, lean=2, bfx=5, bfy=3, ua=-8, ea=12, ub=14, eb=26)),
-                (6, dict(F, hy=9, lean=4, bfx=9, bfy=-8, ua=22, ea=48, ub=-14, eb=8)),
-                (9, dict(F, hy=8, lean=5, bfx=2, bfy=-8, ua=4, ea=26, ub=6, eb=30)),
-                (12, dict(F, hy=9, lean=5, bfx=-5, bfy=-7, ua=-30, ea=-22, ub=32, eb=66)),
-                (14, dict(F, hy=10, lean=5, bfx=-8, bfy=-3, ua=-40, ea=-34, ub=38, eb=76)),
-                (18, dict(F, hy=12, hx=2, lean=3, bfx=-1, bfy=4, ua=-24, ea=-14, ub=24, eb=46)),
+                (3, dict(F, hy=11, lean=2, bfx=5, bfy=3, ua=-6, ea=14, ub=14, eb=26)),
+                (6, dict(F, hy=7, lean=4, bfx=9, bfy=-8, ua=20, ea=44, ub=-12, eb=8)),
+                (9, dict(F, hy=6.5, lean=5, bfx=4, bfy=-8, ua=2, ea=22, ub=8, eb=32)),
+                (12, dict(F, hy=7, lean=6, bfx=-1, bfy=-7, ua=-32, ea=-24, ub=34, eb=66)),
+                (14, dict(F, hy=8.5, lean=6, bfx=-2, bfy=-3, ua=-42, ea=-36, ub=40, eb=76)),
+                (18, dict(F, hy=11, hx=2, lean=3, bfx=-1, bfy=3, ua=-24, ea=-14, ub=24, eb=46)),
                 (21, None))
 
 
@@ -365,7 +373,7 @@ def treflip():
 
 
 def manual():
-    m = dict(ba=12, fa=12, bl=3, fl=3, hx=-4, hy=11, lean=-1)
+    m = dict(ba=12, fa=12, bl=3, fl=3, hx=-3, hy=10.5, lean=-1)
     return keys(30, (0, None), (4, dict(CROUCH, hy=9)),
                 (8, dict(m, ua=-44, ea=-58, ub=46, eb=66)), (13, dict(m, ba=14, fa=14, lean=1, ua=-34, ea=-42, ub=60, eb=84)),
                 (18, dict(m, ba=10, fa=10, lean=-2, ua=-60, ea=-78, ub=40, eb=54)), (23, dict(m, ua=-44, ea=-54, ub=50, eb=72)),
@@ -387,7 +395,7 @@ def grind(five_o=False):
                    dict(s, lean=4, ua=-58, ea=-74, ub=40, eb=56))
     open_ = dict(FLOAT, bfy=2, ffy=2, ba=0, fa=0)
     low = dict(CROUCH, ba=8, fa=8, bl=2, fl=2) if five_o else CROUCH
-    k = keys(GRIND_END, (0, None), (3, CROUCH), (5, CROUCH), (7, POP), (10, LEVEL), (GRIND_IN, dict(a, hy=8)),
+    k = keys(GRIND_END, (0, None), (3, CROUCH), (5, CROUCH), (7, POP), (10, LEVEL), (GRIND_IN, dict(a, hy=9)),
              (18, a), (25, b), (32, c), (35, low), (GRIND_OUT, POP), (42, open_), (48, open_), (53, REACH),
              (56, STOMP), (60, REBOUND), (GRIND_END - 1, None))
     air(k, 6, GRIND_IN, 16, 0, RAIL)
@@ -461,7 +469,7 @@ def draw(p, f, X, speed, parts=(), rail=None):
     img = np.zeros((FH, FW, 4), np.uint8)
     lift = max(0, p["bl"])
     # Shadow, shrinking as he climbs.
-    w, dark = max(8, 19 - lift * .24), int(max(70, 150 - lift * 2))
+    w, dark = max(8, 17 - lift * .2), int(max(70, 150 - lift * 2))
     img[((PX - BX) / w) ** 2 + ((PY - GROUND - 1.5) / 1.8) ** 2 < 1] = (0, 0, 0, dark)
     if rail:
         rail_pixels(img, rail[0] - X, rail[1] - X)
@@ -476,38 +484,38 @@ def draw(p, f, X, speed, parts=(), rail=None):
     fline = DECK - p["fl"]
     fa = math.radians(p["fa"])
     foot = lambda s, dx, dy: (BX + s * math.cos(fa) + dx, fline - s * math.sin(fa) - dy)
-    back, front = foot(-6, p["bfx"], p["bfy"]), foot(7, p["ffx"], p["ffy"])
+    back, front = foot(-STANCE, p["bfx"], p["bfy"]), foot(STANCE, p["ffx"], p["ffy"])
     hip = (BX + p["hx"], fline - p["hy"])
     up = lambda dx, dy: (hip[0] + dx + p["lean"] * dy / 16, hip[1] - dy)
 
     def leg(hipx, ft, knee, tone, part, pushing=False):
         a = (hip[0] + hipx, hip[1] - 1)
-        tilt = -p["fa"] if not pushing else (28 if p["bfx"] < -3 and p["bfy"] > -7.5 else 0)
+        tilt = -p["fa"] if not pushing else (28 if p["bfx"] < -1.5 and p["bfy"] > -7.5 else 0)
         ank = (ft[0], ft[1] - 3.5)
-        return [limb([a, bend(a, ank, *((6.5, 6.5) if pushing else (5.2, 5)), knee), ank], 2.7, tone, .1), part.draw(ft[0], ft[1], tilt)]
+        return [limb([a, bend(a, ank, *LEG, knee), ank], 2.7, tone, .1), part.draw(ft[0], ft[1], tilt)]
 
     def arm(sx, sy, u, e, tone):
         s = up(sx, sy)
         pt = lambda o, a, l: (o[0] + math.sin(math.radians(a)) * l, o[1] + math.cos(math.radians(a)) * l)
-        el = pt(s, u, 5.6)
-        wr = pt(el, e, 4.6)
+        el = pt(s, u, ARM[0])
+        wr = pt(el, e, ARM[1])
         hand = np.zeros((FH, FW, 4), np.uint8)
-        hp = pt(wr, e, 2.9)
+        hp = pt(wr, e, ARM[2])
         d = np.hypot(PX - hp[0], PY - hp[1])
         hand[d < 1.75] = SKIN
         hand[(d < 1.75) & (PY > hp[1] + .6)] = SKIN_D
-        return [outlined(hand), limb([s, el, wr], 2.7, tone, .1)]
+        return [outlined(hand), limb([s, el, wr], 2.75, tone, .22)]
 
-    pushing = p["bfy"] < -1 or p["bfx"] < -4
+    pushing = p["bfy"] < -1 or p["bfx"] < -3
     bd = board(BX, DECK - p["bl"], p["ba"], p["roll"], p["yaw"], phase=X * .35)
     legs_f = leg(3, front, -1, PANTS_FAR, FOOT_R)
     legs_b = leg(-3, back, -1, PANTS, FOOT_R, pushing)
-    layers = [*arm(5.5, 10, p["ub"], p["eb"], SLEEVE_FAR), bd, *legs_f]
+    layers = [*arm(SHOULDER[0], SHOULDER[1], p["ub"], p["eb"], SLEEVE_FAR), bd, *legs_f]
     # When the board flips it passes in front of the shoes.
     layers += legs_b
     layers.append(TORSO.draw(hip[0], hip[1] + 1, p["lean"]))
     raised = p["ua"] < -95           # a raised arm goes behind his head, not over his face
-    near = arm(-5.5, 10, p["ua"], p["ea"], SLEEVE)
+    near = arm(-SHOULDER[0], SHOULDER[1], p["ua"], p["ea"], SLEEVE)
     layers += near if raised else []
     neck = up(0, 14)
     heads = HAPPY if p["happy"] > .5 else HEADS
@@ -629,6 +637,7 @@ def main_run():
         "boardCenterX": BX, "groundY": GROUND - top, "railHeight": RAIL + 2,
         "rail": [round(min(r[0] for r in rails), 1), round(max(r[1] for r in rails), 1)],
         "distance": [round(x, 1) for x in X_lap]}) + "\n")
+    print("longest leg: x%.2f" % max(STRETCH))
     print("run", len(frames), "frames,", LAP / FPS, "s a lap; grinds at", grind_at, "rails", rails, "top", top)
 
 
