@@ -1,10 +1,19 @@
 // Draws the last year of contributions with Yuyu skating under the grid,
 // lighting each week as he passes. Reads the calendar from GitHub's GraphQL API.
-// Usage: GITHUB_TOKEN=... node scripts/contributions.mjs <out.svg> [--sample]
+// Usage: GITHUB_TOKEN=... node scripts/contributions.mjs <out.svg> <out-mobile.svg> [--sample]
 import { readFileSync, writeFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
 
 const LOGIN = 'yvr1x02'
-const [out, flag] = process.argv.slice(2)
+
+// How many weeks to show: 53 is a year, 26 six months. On desktop the card keeps its width and
+// the days get wider; on a phone more than 26 would be too small to read.
+const WEEKS = { desktop: 26, mobile: 26 }
+
+const { values: { sample }, positionals: [out, outMobile] } = parseArgs({
+  allowPositionals: true,
+  options: { sample: { type: 'boolean' } },
+})
 
 async function fetchCalendar() {
   const query = `query($login:String!){user(login:$login){contributionsCollection{contributionCalendar{
@@ -20,7 +29,7 @@ async function fetchCalendar() {
   const LEVEL = { NONE: 0, FIRST_QUARTILE: 1, SECOND_QUARTILE: 2, THIRD_QUARTILE: 3, FOURTH_QUARTILE: 4 }
   return {
     total: cal.totalContributions,
-    weeks: cal.weeks.map((w) => w.contributionDays.map((d) => ({ date: d.date, level: LEVEL[d.contributionLevel] }))),
+    weeks: cal.weeks.map((w) => w.contributionDays.map((d) => ({ date: d.date, count: d.contributionCount, level: LEVEL[d.contributionLevel] }))),
   }
 }
 
@@ -38,18 +47,22 @@ function sampleCalendar() {
       const busy = 0.35 + 0.5 * (w / 53) - (d === 0 || d === 6 ? 0.25 : 0)
       const level = rnd() < busy ? 1 + Math.floor(rnd() * 4) : 0
       total += level * 3
-      days.push({ date: date.toISOString().slice(0, 10), level })
+      days.push({ date: date.toISOString().slice(0, 10), count: level * 3, level })
     }
     weeks.push(days)
   }
   return { total, weeks }
 }
 
-export function draw({ total, weeks }) {
+export function draw({ total, weeks }, { mobile = false } = {}) {
+  const monthCount = Math.round(weeks.length / 4.345)
+  const period = weeks.length > 51 ? 'last year' : `last ${monthCount} months`
   const CELL = 14, GAP = 4, STEP = CELL + GAP
   const PAD = 28, TOP = 92
-  const gridW = weeks.length * STEP - GAP
+  const gridW = (mobile ? weeks.length : Math.max(53, weeks.length)) * STEP - GAP
   const W = gridW + PAD * 2
+  const STEP_X = (gridW + GAP) / weeks.length // a week's column
+  const CELL_X = +(STEP_X - GAP).toFixed(2)
   const groundY = TOP + 7 * STEP + 126
   const H = groundY + PAD
   const COLORS = ['#18181E', '#5A1820', '#8E1E2A', '#D62839', '#FF6B76']
@@ -58,11 +71,12 @@ export function draw({ total, weeks }) {
   // Yuyu skates in from the left, does a line and leaves on the right; every lap has other tricks
   // but the same pace. The sheet is pre-built, one frame per tick, laid out as a grid.
   const run = JSON.parse(readFileSync(new URL('../assets/yuyu-skate-run.json', import.meta.url), 'utf8'))
-  const SCALE = 1.4
+  const SCALE = mobile ? 1.15 : 1.4
   const FW = run.frameWidth * SCALE, FH = run.frameHeight * SCALE
   const ROWS = Math.ceil(run.frames / run.columns)
   const LOOP = run.frames / run.laps / run.fps
-  const startX = -FW
+  // The run is longer than the phone's card: it starts further left, to keep the rail in view.
+  const startX = mobile ? -FW - 290 : -FW
   const { distance } = run
   const pathAt = (frame) => startX + distance[frame] * SCALE
   // When the board's centre passes a point x: he speeds up at every push, so look it up.
@@ -101,19 +115,19 @@ export function draw({ total, weeks }) {
   let lastMonth = -1
   const months = []
   weeks.forEach((days, c) => {
-    const x = PAD + c * STEP
+    const x = +(PAD + c * STEP_X).toFixed(2)
     const first = new Date(days[0].date + 'T00:00:00Z')
     const m = first.getUTCMonth()
     if (m !== lastMonth && first.getUTCDate() <= 7 && c < weeks.length - 2) {
       months.push(`<text x="${x}" y="${TOP - 10}">${MONTHS[m]}</text>`)
     }
     lastMonth = m
-    css.push(`.w${c}{animation:lit ${LOOP}s linear ${at(x + CELL / 2).toFixed(2)}s infinite backwards}`)
+    css.push(`.w${c}{animation:lit ${LOOP}s linear ${at(x + CELL_X / 2).toFixed(2)}s infinite backwards}`)
     for (const day of days) {
       const r = new Date(day.date + 'T00:00:00Z').getUTCDay()
       const y = TOP + r * STEP
       const cls = day.level ? ` class="w${c}"` : ''
-      cells.push(`<rect${cls} x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="3" fill="${COLORS[day.level]}"/>`)
+      cells.push(`<rect${cls} x="${x}" y="${y}" width="${CELL_X}" height="${CELL}" rx="3" fill="${COLORS[day.level]}"/>`)
     }
   })
 
@@ -123,16 +137,16 @@ export function draw({ total, weeks }) {
   const mono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="t">
-<title id="t">${total} contributions in the last year, with Yuyu skating under the calendar.</title>
+<title id="t">${total} contributions in the ${period}, with Yuyu skating under the calendar.</title>
 <style>
 ${css.join('\n')}
 </style>
 <rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="22" fill="#07070A" stroke="#27272A" stroke-width="2"/>
 <g class="head" font-family="${mono}">
-<text x="${PAD}" y="47" font-size="20" font-weight="700" fill="#FAFAFA">${total.toLocaleString('en-US')} <tspan fill="#A1A1AA" font-weight="400">contributions in the last year</tspan></text>
-<text x="${LX - 10}" y="46" font-size="13" fill="#A1A1AA" text-anchor="end">less</text>${legend}<text x="${W - PAD}" y="46" font-size="13" fill="#A1A1AA" text-anchor="end">more</text>
+<text x="${PAD}" y="47" font-size="20" font-weight="700" fill="#FAFAFA">${total.toLocaleString('en-US')} <tspan fill="#A1A1AA" font-weight="400">contributions in the ${period}</tspan></text>
+${mobile ? '' : `<text x="${LX - 10}" y="46" font-size="13" fill="#A1A1AA" text-anchor="end">less</text>${legend}<text x="${W - PAD}" y="46" font-size="13" fill="#A1A1AA" text-anchor="end">more</text>`}
 </g>
-<g font-family="${mono}" font-size="13" fill="#71717A">${months.join('')}</g>
+<g font-family="${mono}" font-size="${mobile ? 16 : 13}" fill="#8E8E98">${months.join('')}</g>
 ${cells.join('\n')}
 <path d="M${PAD} ${groundY} H${W - PAD}" stroke="#27272A" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>
 ${rail}
@@ -142,7 +156,14 @@ ${rail}
 }
 
 if (out) {
-  const data = flag === '--sample' ? sampleCalendar() : await fetchCalendar()
-  writeFileSync(out, draw(data))
+  const data = sample ? sampleCalendar() : await fetchCalendar()
+  const latest = (count) => {
+    const weeks = data.weeks.slice(-count)
+    // GitHub's own total covers the whole year; a shorter view counts its own days.
+    const total = count >= data.weeks.length ? data.total : weeks.flat().reduce((sum, day) => sum + day.count, 0)
+    return { total, weeks }
+  }
+  writeFileSync(out, draw(latest(WEEKS.desktop)))
+  if (outMobile) writeFileSync(outMobile, draw(latest(WEEKS.mobile), { mobile: true }))
   console.log(`contributions: ${data.total}`)
 }
