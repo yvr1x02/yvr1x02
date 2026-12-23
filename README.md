@@ -19,13 +19,13 @@ I build web apps end to end in TypeScript: React and Next.js in front, Node.js a
   <picture><source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/stack-mobile.svg" width="100%"><img src="assets/stack.svg" width="100%" alt="Stack. Web: TypeScript, React, Next.js, React Native, Tailwind CSS, Node.js, NestJS, Prisma, PostgreSQL. 3D and games: PlayCanvas, Unity, C#, AR Foundation, Unreal Engine, Blender."></picture>
 </p>
 
-### Activity
-
-<p align="center">
-  <picture><source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/contributions-mobile.svg" width="100%"><img src="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/contributions.svg" width="100%" alt="My contributions in the last six months, with Yuyu, the mascot of Nockdock, skating under the calendar."></picture>
-</p>
+### Contacts
 
 <p align="center">
   <a href="mailto:yuri.impellizzeri.dev@gmail.com"><img src="assets/contact-email.svg" width="300" alt="Email: yuri.impellizzeri.dev@gmail.com"></a>
   <a href="https://www.linkedin.com/in/yuri-impellizzeri-46807b25a"><img src="assets/contact-linkedin.svg" width="300" alt="LinkedIn"></a>
+</p>
+
+<p align="center">
+  <picture><source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/skate-mobile.svg" width="100%"><img src="https://raw.githubusercontent.com/yvr1x02/yvr1x02/output/skate.svg" width="100%" alt="Yuyu, the mascot of Nockdock, skates in a pixel art park at night: flips, grinds and slides on a red rail, a manual, and the two ramps."></picture>
 </p>

@@ -2,8 +2,8 @@
 board that turns in 3D) posed by keyframes at 20 fps, with dust, sparks and speed lines.
 Usage: python3 scripts/yuyu-skate.py <buddy.png> <out-dir> [--gifs <dir>]   (buddy.png: NockDock's sheet)
 
-Writes yuyu-skate.png/json (one animation per row) and yuyu-skate-run.png/json (the two laps the
-contributions calendar plays, as a grid, with the distance covered at every frame)."""
+Writes yuyu-skate.png/json (one animation per row) and yuyu-skate-run.png/json (the session
+the README plays, as a grid, with where he is at every frame)."""
 import json, math, random, sys
 from pathlib import Path
 import numpy as np
@@ -13,7 +13,7 @@ SRC, OUT = sys.argv[1], Path(sys.argv[2])
 GIFS = Path(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[3] == "--gifs" else None
 FPS = 20
 FW, FH = 128, 112        # frame size: room behind him for dust, above him for air
-BX = 74                  # the board's centre
+BX = 64                  # the board's centre
 GROUND = FH - 6          # wheels touch this row
 DECK = GROUND - 8        # the deck's surface when the board is on the ground
 RAIL = 15                # how high the grind rail lifts the board
@@ -209,7 +209,7 @@ for _x in (-9, 9):
 YI = ["W.W.WWW", "W.W..W.", ".W...W.", ".W...W.", ".W..WWW"]
 
 
-def board(x, row, pitch=0, roll=0, yaw=0, phase=0):
+def board(x, row, pitch=0, roll=0, yaw=0, phase=0, mirror=False):
     R = rot(yaw, pitch, roll)
     out = np.zeros((FH, FW, 4), np.uint8)
     depth = np.full((FH, FW), 1e9)
@@ -241,6 +241,7 @@ def board(x, row, pitch=0, roll=0, yaw=0, phase=0):
                 elif ax == 1:
                     col = RED if abs(lz) < 3 else RED_D
                     u, v = int(math.floor(lx + 3.5)), int(math.floor((lz + 2.7) * .95))
+                    u = 6 - u if mirror else u        # so that it still reads once the frame is flipped
                     if tilt == 0 and 0 <= u < 7 and 0 <= v < 5 and YI[v][u] == "W":
                         col = WHITE
                 else:
@@ -372,6 +373,36 @@ def treflip():
     return spin(air(k, 8, 24, 31, drop=(9, 22, 12)), 10, 21, roll=360, yaw=360)
 
 
+def heelflip():
+    kick = dict(LEVEL, ffx=5, ffy=1, ba=0, ua=-80, ub=30, eb=44)
+    open_ = dict(FLOAT, bfy=2, ffy=1, ba=0, fa=0, lean=0, ua=-84, ea=-104, ub=40, eb=52)
+    k = keys(31, (0, None), (5, CROUCH), (7, CROUCH), (9, POP), (12, kick), (16, open_), (19, open_), (22, REACH),
+             (25, STOMP), (28, REBOUND), (30, None))
+    return spin(air(k, 8, 23, 31, drop=(10, 21, 11)), 10, 20, roll=-360)
+
+
+def turn180():
+    """An ollie that lands facing the other way: the half that turns is drawn by the flip in the run."""
+    tuck = dict(FLOAT, hy=8, lean=1, ua=-20, ea=40, ub=16, eb=-44)
+    k = keys(30, (0, None), (5, CROUCH), (7, dict(CROUCH, ua=30, ea=50, ub=60, eb=90)), (9, POP), (13, tuck), (17, tuck), (21, REACH),
+             (24, STOMP), (27, REBOUND), (29, None))
+    for f, p in enumerate(air(k, 8, 22, 26)):
+        if 10 <= f < 20:         # edge-on in the middle, when he flips
+            p["yaw"] = (f - 10) * 20 if f < 15 else 280 + (f - 15) * 20
+    return k
+
+
+def boardslide():
+    """Across the rail on the middle of the board, which points at us."""
+    on = dict(hy=9, yaw=90, bfx=2, ffx=-2, lean=2)
+    a, b, c = (dict(on, ua=-62, ea=-80, ub=58, eb=80), dict(on, hx=-1, lean=0, ua=-46, ea=-56, ub=72, eb=96),
+               dict(on, hx=1, lean=3, ua=-74, ea=-96, ub=48, eb=62))
+    k = keys(GRIND_END, (0, None), (3, CROUCH), (5, CROUCH), (7, POP), (GRIND_IN, dict(a, hy=8)), (20, a), (27, b), (33, c),
+             (GRIND_OUT, dict(c, hy=12)), (44, dict(FLOAT, yaw=0)), (53, REACH), (56, STOMP), (60, REBOUND), (GRIND_END - 1, None))
+    air(k, 6, GRIND_IN, 16, 0, RAIL - 4)
+    return k[:GRIND_OUT] + air(k[GRIND_OUT:], 0, 54 - GRIND_OUT, 14, 0, 4 - RAIL)
+
+
 def manual():
     m = dict(ba=12, fa=12, bl=3, fl=3, hx=-3, hy=10.5, lean=-1)
     return keys(30, (0, None), (4, dict(CROUCH, hy=9)),
@@ -452,7 +483,7 @@ def draw_effects(img, parts, f, X):
 
 
 def rail_pixels(img, x0, x1):
-    """The rail, for animations that play on their own (the calendar draws its own)."""
+    """The rail, for animations that play on their own (skate.mjs draws its own)."""
     top = GROUND - RAIL - 2
     a, b = max(0, int(x0)), min(FW, int(x1))
     if a >= b:
@@ -465,12 +496,13 @@ def rail_pixels(img, x0, x1):
 
 
 # --- a frame --------------------------------------------------------------------------------------
-def draw(p, f, X, speed, parts=(), rail=None):
+def draw(p, f, X, speed, parts=(), rail=None, ground=True, mirror=False):
     img = np.zeros((FH, FW, 4), np.uint8)
     lift = max(0, p["bl"])
     # Shadow, shrinking as he climbs.
     w, dark = max(8, 17 - lift * .2), int(max(70, 150 - lift * 2))
-    img[((PX - BX) / w) ** 2 + ((PY - GROUND - 1.5) / 1.8) ** 2 < 1] = (0, 0, 0, dark)
+    if ground:
+        img[((PX - BX) / w) ** 2 + ((PY - GROUND - 1.5) / 1.8) ** 2 < 1] = (0, 0, 0, dark)
     if rail:
         rail_pixels(img, rail[0] - X, rail[1] - X)
     # Speed lines: streaks that stay in the world, longer the faster he goes.
@@ -478,7 +510,7 @@ def draw(p, f, X, speed, parts=(), rail=None):
         for k in range(5):
             y = GROUND - [16, 27, 38, 49, 22][k] - round(p["fl"] * .7)
             n = int((speed - 2.4) * [4, 6, 3, 5, 2][k])
-            x = 46 - (f * (speed + 3) + k * 29) % 74
+            x = 38 - (f * (speed + 3) + k * 29) % 74
             for q in range(max(0, int(x)), min(BX - 22, int(x) + n)):
                 img[y, q] = (150, 150, 166, 150 if q - x > n * .5 else 80)
     fline = DECK - p["fl"]
@@ -507,7 +539,7 @@ def draw(p, f, X, speed, parts=(), rail=None):
         return [outlined(hand), limb([s, el, wr], 2.75, tone, .22)]
 
     pushing = p["bfy"] < -1 or p["bfx"] < -3
-    bd = board(BX, DECK - p["bl"], p["ba"], p["roll"], p["yaw"], phase=X * .35)
+    bd = board(BX, DECK - p["bl"], p["ba"], p["roll"], p["yaw"], phase=X * .35, mirror=mirror)
     legs_f = leg(3, front, -1, PANTS_FAR, FOOT_R)
     legs_b = leg(-3, back, -1, PANTS, FOOT_R, pushing)
     layers = [*arm(SHOULDER[0], SHOULDER[1], p["ub"], p["eb"], SLEEVE_FAR), bd, *legs_f]
@@ -534,22 +566,22 @@ def happenings(name, at, X, rnd):
         out.extend(effects(rnd, kind, at + f, X[at + f] + BX + dx, y))
     if name == "push":
         ev("puff", 7, 2, 1); ev("puff", 11, -14, 1)
-    if name in ("ollie", "kickflip", "treflip"):
-        ev("puff", 9, -17, 1); ev("dust", {"ollie": 22, "kickflip": 23, "treflip": 24}[name], 0, 1)
+    if name in ("ollie", "kickflip", "treflip", "heelflip", "turn180"):
+        ev("puff", 9, -17, 1); ev("dust", {"kickflip": 23, "heelflip": 23, "treflip": 24}.get(name, 22), 0, 1)
     if name == "manual":
         ev("puff", 26, 9, 1)
     if name in GRINDS:
         ev("puff", 7, -17, 1); ev("dust", 54, 0, 1)
         for f in range(GRIND_IN, GRIND_OUT):
-            ev("spark", f, -10, RAIL + 3)
+            ev("spark", f, 0 if name == "boardslide" else -10, RAIL + 3)
             if f % 2 and name == "grind":
                 ev("spark", f, 10, RAIL + 3)
     return out
 
 
-GRINDS = ("grind", "fiveo")
+GRINDS = ("grind", "fiveo", "boardslide")
 MOVES = {"ride": ride, "push": push, "ollie": ollie, "kickflip": kickflip, "treflip": treflip, "manual": manual,
-         "grind": grind, "fiveo": lambda: grind(True), "cheer": cheer}
+         "heelflip": heelflip, "turn180": turn180, "boardslide": boardslide, "grind": grind, "fiveo": lambda: grind(True), "cheer": cheer}
 
 
 def rail_at(at, X):
@@ -584,6 +616,8 @@ for name in MOVES:
     n = len(MOVES[name]())
     poses, X, parts, rails = film([(name, None)], [CRUISE] * n)
     fr = [draw(p, f, X[f], CRUISE, parts, rails[0] if rails else None) for f, p in enumerate(poses)]
+    if name == "turn180":
+        fr[15:] = [a[:, ::-1] for a in fr[15:]]
     meta[name] = {"row": len(rows), "count": n, "fps": FPS, "loop": name == "ride"}
     rows.append(fr)
 sheet_img = np.zeros((FH * len(rows), FW * max(map(len, rows)), 4), np.uint8)
@@ -594,51 +628,135 @@ palette(Image.fromarray(sheet_img)).save(OUT / "yuyu-skate.png", optimize=True)
 info = {"frameWidth": FW, "frameHeight": FH, "boardCenterX": BX, "groundY": GROUND, "animations": meta}
 (OUT / "yuyu-skate.json").write_text(json.dumps(info, indent=2) + "\n")
 
-# --- the run: two laps with the same pace and different tricks ------------------------------------------
-LAPS = [[("push", None), ("push", None), ("ride", 4), ("kickflip", None), ("push", None), ("ride", 9), ("grind", None), ("cheer", None)],
-        [("push", None), ("push", None), ("ride", 4), ("treflip", None), ("manual", None), ("fiveo", None), ("cheer", None)]]
-length = lambda lap: sum(n or len(MOVES[m]()) for m, n in lap)
-LAP = max(map(length, LAPS))
-for lap in LAPS:
-    if length(lap) < LAP:
-        lap.append(("ride", LAP - length(lap)))
-starts = lambda lap: [sum(n or len(MOVES[m]()) for m, n in lap[:i]) for i in range(len(lap))]
-grind_at = [next(s for s, (m, _) in zip(starts(lap), lap) if m in GRINDS) for lap in LAPS]
-DISTANCE = 870           # sprite pixels from off-screen left to off-screen right
-speed = []
-v = 3.6
-for f in range(LAP):     # each push adds speed, which then rolls off
-    if f in range(8, 13) or f in range(30, 35) or f in range(89, 94):
-        v += .42
-    v = 3.3 + (v - 3.3) * .985
-    speed.append(v)
-k = DISTANCE / sum(speed)
-speed = [s * k for s in speed]
+# --- the run: a session in the park, back and forth between two quarter pipes ---------------------------
+# Where things stand in the park, in the same pixels (skatepark.py draws them from here).
+PARK_W, TOE, LIP, RAMP_H = 720, 90, 30, 40       # the left ramp; the right one mirrors it
+V = 4.5                                          # pixels a frame, on the flat
+FLAT = round((PARK_W - 2 * TOE) / V)
+CROSSINGS = [                                    # each one fills the flat; odd ones go left
+    [("ride", 6), ("kickflip", None), ("grind", None), ("ride", 19)],
+    [("treflip", None), ("ride", 1), ("fiveo", None), ("push", None), ("ride", 1)],
+    [("heelflip", None), ("ride", 6), ("boardslide", None), ("ride", 19)],
+    [("push", None), ("manual", None), ("turn180", None), ("ride", 8), ("turn180", None)],
+]
+ENDS = ["grab", "stall", "air", "stall"]         # what he does at the top after each crossing
+
+
+def slope(t):
+    """Height and angle of the ramp, t pixels in from its toe."""
+    q = min(.9995, t / (TOE - LIP))
+    root = math.sqrt(1 - q * q)
+    return RAMP_H * (1 - root), min(50, math.degrees(math.atan(RAMP_H / (TOE - LIP) * q / root)))
+
+
+def on_ramp(angle, **more):
+    """Leaning off the surface, head up; angle is the nose's, up or down."""
+    a = math.sin(math.radians(angle))
+    base = dict(REST, ba=angle, fa=angle, hy=9.5, hx=-5 * a, lean=-1 * a + 1, ua=-46, ea=-58, ub=44, eb=64)
+    return {**base, **more}
+
+
+def ramp_visit(kind, hold=0):
+    """Up, something at the top, down the other way: (pose, pixels past the toe, height, turned)."""
+    up, out = 18, []
+    climb = [(TOE - LIP) * (1 - (1 - f / up) ** 1.6) for f in range(up)]
+    for f, t in enumerate(climb):
+        h, a = slope(t)
+        crouch = math.sin(math.pi * f / up)
+        out.append((on_ramp(a, hy=10.5 - 2.5 * crouch), t, h, False))
+    top = TOE - LIP
+    if kind == "stall":                                  # trucks on the coping, arms up, back in
+        n = 26 + hold
+        for f in range(n):
+            settle = min(1, f / 6)
+            wave = math.sin(f / 26 * 4 * math.pi)
+            leave = max(0, (f - (n - 7)) / 7)
+            tilt = 50 * (1 - settle) + 3 * settle
+            p = dict(REST, ba=tilt, fa=tilt, hx=-4 * (1 - settle), hy=9 + 3 * settle - 4 * leave, lean=1,
+                     ua=-46 - 70 * settle * (1 - leave) + 8 * wave, ea=-58 - 80 * settle * (1 - leave) + 12 * wave,
+                     ub=44 - 16 * settle, eb=64 - 20 * settle, happy=1 if 5 < f < n - 7 else 0)
+            out.append((p, top + 4 * settle, RAMP_H - 1, False))
+        n = 9
+        for f in range(n):                               # a small hop to turn round
+            u = f / n
+            turned = u >= .5
+            tilt = 3 if not turned else -50 * (u - .5) * 2
+            p = on_ramp(tilt, hy=8, yaw=(u * 180) % 360 if not turned else (180 + u * 180) % 360)
+            out.append((p, top + 4 * (1 - u), RAMP_H - 1 + 8 * math.sin(math.pi * u), turned))
+    else:                                                # off the lip, turning in the air
+        n, peak = (24, 27) if kind == "grab" else (20, 21)
+        for f in range(n):
+            u = f / n
+            turned = u >= .5
+            tilt = 50 - 64 * u if not turned else -18 - 64 * (u - .5)
+            yaw = (u * 180) % 360 if not turned else (180 + u * 180) % 360
+            tuck = math.sin(math.pi * u)
+            p = on_ramp(tilt, hy=9.5 - 2 * tuck, yaw=yaw, ua=-46 - 50 * tuck, ea=-58 - 60 * tuck)
+            if kind == "grab":                           # the front hand on the board
+                p.update(ub=44 - 34 * tuck, eb=64 - 70 * tuck, hy=9.5 - 3 * tuck, lean=1 + 3 * tuck)
+            else:
+                p.update(ub=44 + 36 * tuck, eb=64 + 50 * tuck)
+            out.append((p, top - 3 * tuck, RAMP_H + 4 * peak * u * (1 - u), turned))
+    for t in reversed(climb):
+        h, a = slope(t)
+        out.append((on_ramp(-a, hy=9.5 - 1.5 * math.sin(math.pi * t / top)), t, h, True))
+    return out
+
+
+def session(hold):
+    frames, xs, ys, rails = [], [], [], []
+    for i, (plan, end) in enumerate(zip(CROSSINGS, ENDS)):
+        left = i % 2 == 1
+        place = lambda d: PARK_W - TOE - d if left else TOE + d
+        poses, X, parts, _ = film(plan, [V] * 200)
+        assert len(poses) == FLAT, (i, len(poses), FLAT)
+        at, fakie = 0, False
+        switches = []
+        for name, n in plan:
+            if name == "turn180":
+                switches.append(at + 15)
+            if name in GRINDS:
+                ends = [place(X[at + GRIND_IN] - 16), place(X[at + GRIND_OUT] + 6)]
+                rails.append((min(ends), max(ends)))
+            at += n or len(MOVES[name]())
+        for f, p in enumerate(poses):
+            fakie ^= f in switches
+            flip = left ^ fakie
+            # Riding backwards, the world still goes by the way he moves: draw it from there.
+            if fakie:
+                a = draw(p, f, -X[f], 0, [dict(q, x=2 * BX - q["x"], vx=-q["vx"]) for q in parts], mirror=flip)
+            else:
+                a = draw(p, f, X[f], V, parts, mirror=flip)
+            frames.append(a[:, ::-1] if flip else a)
+            xs.append(place(X[f])); ys.append(0)
+        for p, t, h, turned in ramp_visit(end, hold if i == 3 else 0):
+            flip = left ^ turned
+            a = draw(p, len(frames), len(frames) * 3.0, 0, ground=False, mirror=flip)
+            frames.append(a[:, ::-1] if flip else a)
+            xs.append(TOE - t if left else PARK_W - TOE + t); ys.append(h)
+    return frames, xs, ys, rails
 
 
 def main_run():
-    frames, X_lap, rails = [], None, []
-    for lap in LAPS:
-        poses, X, parts, r = film(lap, speed)
-        X_lap, rails = X, rails + r
-        frames += [draw(p, f, X[f], speed[f], parts) for f, p in enumerate(poses)]
-    ys = np.nonzero(np.max([a[..., 3].max(1) for a in frames], 0))[0]
-    top = int(ys[0])
-    h = FH - top
     cols = 16
-    assert len(frames) % cols == 0, "the grid must be full, or the loop drifts from the laps"
-    grid = np.zeros((h * math.ceil(len(frames) / cols), FW * cols, 4), np.uint8)
+    frames, xs, ys, rails = session(0)
+    if len(frames) % cols:       # a longer rest on the last lip fills the grid, or the loop would drift
+        frames, xs, ys, rails = session(cols - len(frames) % cols)
+    boxes = np.nonzero(np.max([a[..., 3].max(1) for a in frames], 0))[0]
+    top, bottom = int(boxes[0]), int(boxes[-1]) + 1
+    h = bottom - top
+    grid = np.zeros((h * (len(frames) // cols), FW * cols, 4), np.uint8)
     for i, a in enumerate(frames):
         r, c = divmod(i, cols)
-        grid[r * h:(r + 1) * h, c * FW:(c + 1) * FW] = a[top:]
+        grid[r * h:(r + 1) * h, c * FW:(c + 1) * FW] = a[top:bottom]
     palette(Image.fromarray(grid)).save(OUT / "yuyu-skate-run.png", optimize=True)
     (OUT / "yuyu-skate-run.json").write_text(json.dumps({
-        "frameWidth": FW, "frameHeight": h, "frames": len(frames), "columns": cols, "laps": len(LAPS), "fps": FPS,
+        "frameWidth": FW, "frameHeight": h, "frames": len(frames), "columns": cols, "fps": FPS,
         "boardCenterX": BX, "groundY": GROUND - top, "railHeight": RAIL + 2,
-        "rail": [round(min(r[0] for r in rails), 1), round(max(r[1] for r in rails), 1)],
-        "distance": [round(x, 1) for x in X_lap]}) + "\n")
-    print("longest leg: x%.2f" % max(STRETCH))
-    print("run", len(frames), "frames,", LAP / FPS, "s a lap; grinds at", grind_at, "rails", rails, "top", top)
+        "rail": [round(min(r[0] for r in rails)), round(max(r[1] for r in rails))],
+        "ramp": {"toe": TOE, "lip": LIP, "height": RAMP_H},
+        "x": [round(x, 1) for x in xs], "y": [round(y, 1) for y in ys]}) + "\n")
+    print("run", len(frames), "frames,", len(frames) / FPS, "s; rails", rails)
 
 
 main_run()
