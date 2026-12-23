@@ -1,6 +1,6 @@
 name: Profile images
 
-# Every hour: the studio for the time of day, weather and season in Rome, and the contributions calendar.
+# The studio for the weather and season in Rome, Yuyu on his skateboard and the phone versions.
 # The images go to the `output` branch, which the README links to, so main keeps a clean history.
 on:
   schedule:
@@ -26,12 +26,11 @@ jobs:
         with:
           node-version: 22
       - name: Draw the images
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir dist
-          node scripts/studio-time.mjs dist/studio.svg
-          node scripts/contributions.mjs dist/contributions.svg
+          node scripts/studio-time.mjs dist/studio.svg dist/studio-mobile.svg
+          node scripts/skate.mjs dist/skate.svg dist/skate-mobile.svg
+          node scripts/mobile.mjs dist
       - name: Publish to the output branch
         run: |
           cd dist

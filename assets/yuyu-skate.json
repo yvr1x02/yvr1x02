@@ -1,7 +1,7 @@
 {
   "frameWidth": 128,
   "frameHeight": 112,
-  "boardCenterX": 74,
+  "boardCenterX": 64,
   "groundY": 106,
   "animations": {
     "ride": {
@@ -40,20 +40,38 @@
       "fps": 20,
       "loop": false
     },
-    "grind": {
+    "heelflip": {
       "row": 6,
+      "count": 31,
+      "fps": 20,
+      "loop": false
+    },
+    "turn180": {
+      "row": 7,
+      "count": 30,
+      "fps": 20,
+      "loop": false
+    },
+    "boardslide": {
+      "row": 8,
+      "count": 64,
+      "fps": 20,
+      "loop": false
+    },
+    "grind": {
+      "row": 9,
       "count": 64,
       "fps": 20,
       "loop": false
     },
     "fiveo": {
-      "row": 7,
+      "row": 10,
       "count": 64,
       "fps": 20,
       "loop": false
     },
     "cheer": {
-      "row": 8,
+      "row": 11,
       "count": 26,
       "fps": 20,
       "loop": false
